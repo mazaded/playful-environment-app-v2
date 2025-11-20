@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
+import { useRouter } from "next/router";
 import exifr from "exifr";
+import { withSessionSsr } from "@/lib/session";
 
 const AUTO_DESCRIPTION_ENABLED =
   process.env.NEXT_PUBLIC_ENABLE_IMAGE_DESCRIPTION === "true";
@@ -165,7 +167,8 @@ const createPreview = (dataUrl) =>
     img.src = dataUrl;
   });
 
-export default function PlayfulEnvironmentDesigner() {
+export default function PlayfulEnvironmentDesigner({ user }) {
+  const router = useRouter();
   const canvasRef = useRef(null);
   const imageRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -798,6 +801,16 @@ export default function PlayfulEnvironmentDesigner() {
     setRefinePrompt("");
   };
 
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/logout", { method: "POST" });
+    } catch (error) {
+      console.error("Logout failed:", error);
+    } finally {
+      router.replace("/login");
+    }
+  };
+
   const handleDownloadSession = () => {
     if (!generatedImage) {
       setImageGenerationStatus("Generate an image before downloading the session.");
@@ -908,7 +921,19 @@ export default function PlayfulEnvironmentDesigner() {
 
   return (
     <div className="p-4 grid gap-6 max-w-4xl mx-auto">
-      <h1 className="text-3xl font-bold text-center mb-4">Playful Environment Designer</h1>
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <h1 className="text-3xl font-bold text-center md:text-left">Playful Environment Designer</h1>
+        <div className="flex items-center justify-center gap-2">
+          {user?.id && <span className="text-sm text-gray-600">Signed in as {user.id}</span>}
+          <button
+            type="button"
+            className="px-3 py-1 rounded bg-gray-800 text-white text-sm"
+            onClick={handleLogout}
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
 
       <div>
         <label className="block mb-2 font-medium">Step 1: Upload an image</label>
@@ -1316,3 +1341,20 @@ export default function PlayfulEnvironmentDesigner() {
     </div>
   );
 }
+
+export const getServerSideProps = withSessionSsr(async ({ req }) => {
+  if (!req.session.user) {
+    return {
+      redirect: {
+        destination: "/login",
+        permanent: false,
+      },
+    };
+  }
+
+  return {
+    props: {
+      user: req.session.user,
+    },
+  };
+});
