@@ -8,7 +8,8 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Only POST requests are allowed" });
   }
 
-  const { prompt } = req.body;
+  const { prompt, language = "en" } = req.body || {};
+  const isFrench = language === "fr";
 
   if (!OPENAI_API_KEY) {
     return res
@@ -28,7 +29,10 @@ export default async function handler(req, res) {
         temperature: 0.6,
         max_tokens: 180,
         messages: [
-          { role: "system", content: SYSTEM_PROMPT },
+          {
+            role: "system",
+            content: `${SYSTEM_PROMPT} ${isFrench ? "Répondez uniquement en français." : "Respond in English."}`,
+          },
           { role: "user", content: prompt },
         ],
       }),

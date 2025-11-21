@@ -22,6 +22,109 @@ const TOOL_OPTIONS = [
   { id: "eyedropper", label: "Eyedropper", icon: "🎯" },
 ];
 
+const LANGUAGE_STRINGS = {
+  en: {
+    step1: "Step 1: Upload an image",
+    locationLabel: "Step 2: Confirm the location",
+    describeStep:
+      "Step 3: Describe space or place in image. What is it? What is in it?",
+    describeVulnerability:
+      "Step 3: Describe the vulnerable areas in the image. What is happening? Who is affected?",
+    sketchNotes: "Step 4: Sketch notes (color + meaning)",
+    scenarioQuestion: "Step 5: What are you describing?",
+    includePlay: "Include play opportunities?",
+    transformationAdaptation:
+      "Step 6: How would you like to transform this place?",
+    transformationVulnerability:
+      "Step 6: Describe the vulnerability. How does it emerge?",
+    uploadButton: "Choose a photo",
+    languageToggleLabel: "Preferred language",
+    englishLabel: "English",
+    frenchLabel: "French",
+    locationPlaceholder: "Town / city / country",
+    autoDescPlaceholder: "e.g., describe the riverside plaza",
+    sketchNotesPlaceholder: "e.g., Green arcs = papyrus reedbed",
+    noGps: "No GPS metadata found; please type the location.",
+    locationDetected: "Location detected; you can edit it below.",
+    locationLookup: "Looking up the detected coordinates...",
+    locationCleared: "Location cleared.",
+    unableToDescribe: "We couldn't auto-describe this image.",
+    analyzeImage: "Analyzing the image...",
+    promptThinkingAdaptation: "Thinking of playful ideas...",
+    promptThinkingVulnerability: "Analyzing the vulnerability...",
+    promptError: "An error occurred. Please try again.",
+    promptFail: "Failed to generate a prompt.",
+    conceptReady: "Concept image ready.",
+    conceptFail: "Failed to generate the concept image.",
+    conceptUnable: "Gemini did not return an image. Please try again.",
+    generationPrepFail: "Could not prepare the image for generation.",
+    needSketch: "Add at least one sketch mark before generating.",
+    needImagePrompt: "Please upload an image and generate the prompt first.",
+    autoDescribeDismiss: "Description dismissed.",
+    autoDescribeInserted: "Description inserted; feel free to edit.",
+    readyToGenerate: "Ready to validate the concept image with Gemini.",
+    noSketchTip: "No sketch yet—Gemini will rely on the photo and prompt. Add notes if you want to highlight areas.",
+    needPhotoPrompt: "Upload a photo and generate the prompt to enable this button.",
+    refineLabel: "Refine the AI image (describe the tweak)",
+    refinePlaceholder: "e.g., add more papyrus around the play deck",
+    unableSaveSession: "Could not download the session file.",
+    uploadStatus: "Reading image...",
+    autoDescribeDisabled: "",
+    autoDescribeUse: "Use this description",
+    autoDescribeDismissBtn: "Dismiss",
+  },
+  fr: {
+    step1: "Étape 1 : Importez une image",
+    locationLabel: "Étape 2 : Confirmez l'emplacement",
+    describeStep:
+      "Étape 3 : Décrivez l'espace ou le lieu dans l'image. Qu'y a-t-il?",
+    describeVulnerability:
+      "Étape 3 : Décrivez les zones vulnérables dans l'image. Que se passe-t-il ? Qui est touché ?",
+    sketchNotes: "Étape 4 : Notes du croquis (couleur + signification)",
+    scenarioQuestion: "Étape 5 : Que décrivez-vous ?",
+    includePlay: "Inclure des possibilités de jeu ?",
+    transformationAdaptation:
+      "Étape 6 : Comment souhaitez-vous transformer ce lieu ?",
+    transformationVulnerability:
+      "Étape 6 : Décrivez la vulnérabilité. Comment apparaît-elle ?",
+    uploadButton: "Choisir une photo",
+    languageToggleLabel: "Langue préférée",
+    englishLabel: "Anglais",
+    frenchLabel: "Français",
+    locationPlaceholder: "Ville / pays",
+    autoDescPlaceholder: "ex. : décrire la place au bord de l'eau",
+    sketchNotesPlaceholder: "ex. : arcs verts = roselières de papyrus",
+    noGps: "Aucune donnée GPS; veuillez saisir le lieu.",
+    locationDetected: "Lieu détecté ; vous pouvez le modifier ci-dessous.",
+    locationLookup: "Recherche des coordonnées détectées...",
+    locationCleared: "Lieu effacé.",
+    unableToDescribe: "Impossible de décrire automatiquement cette image.",
+    analyzeImage: "Analyse de l'image...",
+    promptThinkingAdaptation: "Réflexion sur des idées ludiques...",
+    promptThinkingVulnerability: "Analyse de la vulnérabilité...",
+    promptError: "Une erreur s'est produite. Veuillez réessayer.",
+    promptFail: "Échec de la génération de l'invite.",
+    conceptReady: "Image concept prête.",
+    conceptFail: "Échec de la génération de l'image conceptuelle.",
+    conceptUnable: "Gemini n'a pas renvoyé d'image. Veuillez réessayer.",
+    generationPrepFail: "Impossible de préparer l'image pour la génération.",
+    needSketch: "Ajoutez au moins une note de croquis avant de générer.",
+    needImagePrompt: "Veuillez d'abord importer une image et générer l'invite.",
+    autoDescribeDismiss: "Description rejetée.",
+    autoDescribeInserted: "Description insérée ; modifiez-la si nécessaire.",
+    readyToGenerate: "Prêt à valider l'image conceptuelle avec Gemini.",
+    noSketchTip: "Pas encore de croquis—Gemini s'appuiera sur la photo et l'invite. Ajoutez des notes pour mettre en évidence des zones.",
+    needPhotoPrompt: "Importez une photo et générez l'invite pour activer ce bouton.",
+    refineLabel: "Affiner l'image IA (décrivez l'ajustement)",
+    refinePlaceholder: "ex. : ajouter plus de papyrus autour de la plateforme",
+    unableSaveSession: "Impossible de télécharger le fichier de session.",
+    uploadStatus: "Lecture de l'image...",
+    autoDescribeDisabled: "",
+    autoDescribeUse: "Utiliser cette description",
+    autoDescribeDismissBtn: "Ignorer",
+  },
+};
+
 const pickRandom = (items = []) => {
   if (!Array.isArray(items) || items.length === 0) return null;
   const index = Math.floor(Math.random() * items.length);
@@ -217,6 +320,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
   const [brushSize, setBrushSize] = useState(18);
   const [hasSketch, setHasSketch] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
+  const [preferredLanguage, setPreferredLanguage] = useState("en");
 
   const condenseText = (text = "", wordLimit = 110) => {
     const words = text.trim().split(/\s+/);
@@ -429,8 +533,15 @@ export default function PlayfulEnvironmentDesigner({ user }) {
         ? "Instruction: describe vulnerability impacts on play only; no solutions."
         : "Instruction: describe vulnerability impacts on daily use only; no solutions.";
 
-    const languageRule = detectLanguage(`${spaceDescription} ${transformation}`);
-    const languageSnippet = languageRule ? `Respond in ${languageRule.label}.` : "";
+    const languageRule = preferredLanguage === "en"
+      ? detectLanguage(`${spaceDescription} ${transformation}`)
+      : { label: "French" };
+    const languageSnippet =
+      preferredLanguage === "fr"
+        ? "Respond in French."
+        : languageRule
+          ? `Respond in ${languageRule.label}.`
+          : "";
 
     return [
       baseTag,
@@ -510,7 +621,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
     setGeneratedImage(null);
     setConceptSourceImage(null);
     setImageSrc("");
-    setLocationStatus("Reading image...");
+    setLocationStatus(text.uploadStatus);
     setLocation("");
     setDetectedCoordinates(null);
     setAutoDescription("");
@@ -542,48 +653,55 @@ export default function PlayfulEnvironmentDesigner({ user }) {
           const data = await res.json();
           if (data.displayName) {
             setLocation(data.displayName);
-            setLocationStatus("Location detected; you can edit it below.");
+        setLocationStatus(text.locationDetected);
           } else {
-            setLocationStatus("Coordinates found, but we couldn't map them to a place. Please type it manually.");
+            setLocationStatus(preferredLanguage === "fr"
+              ? "Coordonnées trouvées, mais impossible de les associer à un lieu. Veuillez saisir manuellement."
+              : "Coordinates found, but we couldn't map them to a place. Please type it manually.");
           }
         } else {
-          setLocationStatus("Reverse geocoding failed. Please type the location manually.");
+          setLocationStatus(preferredLanguage === "fr"
+            ? "Échec du géocodage inversé. Veuillez saisir le lieu.": "Reverse geocoding failed. Please type the location manually.");
         }
       } else {
-        setLocationStatus("No GPS metadata found; please type the location.");
+        setLocationStatus(text.noGps);
       }
     } catch (error) {
       console.error("EXIF read failed:", error);
-      setLocationStatus("We couldn't read GPS data; please type the location.");
+      setLocationStatus(preferredLanguage === "fr"
+        ? "Impossible de lire les données GPS ; veuillez saisir le lieu."
+        : "We couldn't read GPS data; please type the location.");
     }
   };
 
   const generateImageDescription = async (dataUrl) => {
-    setAutoDescriptionStatus("Analyzing the image...");
+    setAutoDescriptionStatus(text.analyzeImage);
     try {
       const preview = await createPreview(dataUrl);
       const res = await fetch("/api/describe-image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageData: preview }),
+        body: JSON.stringify({ imageData: preview, language: preferredLanguage }),
       });
       const data = await res.json();
       if (res.ok && data.description) {
         setAutoDescription(data.description);
-        setAutoDescriptionStatus("Suggested description ready. You can use or edit it.");
+        setAutoDescriptionStatus(preferredLanguage === "fr"
+          ? "Description suggérée prête. Vous pouvez l'utiliser ou la modifier."
+          : "Suggested description ready. You can use or edit it.");
       } else {
-        setAutoDescriptionStatus("We couldn't auto-describe this image.");
+        setAutoDescriptionStatus(text.unableToDescribe);
       }
     } catch (error) {
       console.error("Auto description failed:", error);
-      setAutoDescriptionStatus("We couldn't auto-describe this image.");
+      setAutoDescriptionStatus(text.unableToDescribe);
     }
   };
 
   const handlePromptSubmit = async () => {
     const thinkingMessage = scenarioType === "adaptation"
-      ? "Thinking of playful ideas..."
-      : "Analyzing the vulnerability...";
+      ? text.promptThinkingAdaptation
+      : text.promptThinkingVulnerability;
     setResponse(thinkingMessage);
     setImagePrompt("");
     setPromptWarning("");
@@ -608,8 +726,12 @@ export default function PlayfulEnvironmentDesigner({ user }) {
       ? ` Native species ideas: ${hint.species.slice(0, 2).join(", ")}.`
       : "";
 
-    const languageRule = detectLanguage(`${spaceDescription} ${transformation}`);
-    const languageInstruction = languageRule ? ` Respond in ${languageRule.label}.` : "";
+    const languageInstruction = preferredLanguage === "fr"
+      ? " Respond in French."
+      : (() => {
+          const rule = detectLanguage(`${spaceDescription} ${transformation}`);
+          return rule ? ` Respond in ${rule.label}.` : "";
+        })();
     const sketchContext = drawingNotes.trim() ? ` Sketch notes: ${drawingNotes.trim()}.` : "";
 
     const scenarioDetailFallback = scenarioType === "adaptation"
@@ -642,18 +764,18 @@ export default function PlayfulEnvironmentDesigner({ user }) {
       const res = await fetch("/api/generate-play-prompt", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: fullPrompt }),
+        body: JSON.stringify({ prompt: fullPrompt, language: preferredLanguage }),
       });
       const data = await res.json();
       if (res.ok && data.output) {
         setResponse(data.output);
         setImagePrompt(data.output);
       } else {
-        setResponse(data.error || "Failed to generate a prompt.");
+        setResponse(data.error || text.promptFail);
       }
     } catch (error) {
       console.error("Prompt generation failed:", error);
-      setResponse("An error occurred. Please try again.");
+      setResponse(text.promptError);
     }
   };
 
@@ -667,8 +789,8 @@ export default function PlayfulEnvironmentDesigner({ user }) {
   }) => {
     setImageGenerationStatus(
       sketchProvided
-        ? "Generating AI concept image..."
-        : "Generating AI concept image (no sketch guidance)..."
+        ? text.conceptReady
+        : `${text.conceptReady} (${preferredLanguage === "fr" ? "sans croquis" : "no sketch guidance"})`
     );
     setGeneratedImage(null);
 
@@ -702,20 +824,20 @@ export default function PlayfulEnvironmentDesigner({ user }) {
         const src = `data:${data.mimeType || "image/png"};base64,${data.imageBase64}`;
         setGeneratedImage({ src, mimeType: data.mimeType || "image/png" });
         if (!useInpainting) setConceptSourceImage(src);
-        setImageGenerationStatus("Concept image ready.");
+        setImageGenerationStatus(text.conceptReady);
       } else {
-        setImageGenerationStatus(data.error || "Failed to generate image.");
+        setImageGenerationStatus(data.error || text.conceptFail);
       }
     } catch (error) {
       console.error("Concept image generation failed:", error);
-      setImageGenerationStatus("Failed to generate the concept image.");
+      setImageGenerationStatus(text.conceptFail);
     }
   };
 
   const handleGenerateImage = async () => {
     if (!GEMINI_IMAGE_ENABLED) return;
     if (!canvasRef.current || !imageRef.current || !imagePrompt.trim()) {
-      setImageGenerationStatus("Please upload an image and generate the prompt first.");
+      setImageGenerationStatus(text.needImagePrompt);
       return;
     }
 
@@ -791,7 +913,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
       }
     } catch (error) {
       console.error("Prepare image failed:", error);
-      setImageGenerationStatus("Could not prepare the image for generation.");
+      setImageGenerationStatus(text.generationPrepFail);
     }
   };
 
@@ -827,7 +949,9 @@ export default function PlayfulEnvironmentDesigner({ user }) {
 
   const handleDownloadSession = () => {
     if (!generatedImage) {
-      setImageGenerationStatus("Generate an image before downloading the session.");
+      setImageGenerationStatus(preferredLanguage === "fr"
+        ? "Générez une image avant de télécharger la session."
+        : "Generate an image before downloading the session.");
       return;
     }
 
@@ -918,7 +1042,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
       URL.revokeObjectURL(url);
     } catch (error) {
       console.error("Excel export failed:", error);
-      setImageGenerationStatus("Could not download the session file.");
+      setImageGenerationStatus(text.unableSaveSession);
     }
   };
 
@@ -932,6 +1056,8 @@ export default function PlayfulEnvironmentDesigner({ user }) {
   const canvasCursor =
     tool === "eyedropper" ? "copy" : tool === "eraser" ? "cell" : "crosshair";
   const opacityPercent = Math.round(brushOpacity * 100);
+
+  const text = LANGUAGE_STRINGS[preferredLanguage] || LANGUAGE_STRINGS.en;
 
   return (
     <div className="p-4 grid gap-6 max-w-4xl mx-auto">
@@ -950,7 +1076,33 @@ export default function PlayfulEnvironmentDesigner({ user }) {
       </div>
 
       <div>
-        <label className="block mb-2 font-medium">Step 1: Upload an image</label>
+        <label className="block mb-2 font-medium">{text.languageToggleLabel}</label>
+        <div className="flex gap-4">
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="preferred-language"
+              value="en"
+              checked={preferredLanguage === "en"}
+              onChange={() => setPreferredLanguage("en")}
+            />
+            {text.englishLabel}
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="preferred-language"
+              value="fr"
+              checked={preferredLanguage === "fr"}
+              onChange={() => setPreferredLanguage("fr")}
+            />
+            {text.frenchLabel}
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <label className="block mb-2 font-medium">{text.step1}</label>
         <input
           type="file"
           accept="image/*"
@@ -964,7 +1116,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
           style={{ backgroundColor: "#8d4ec4" }}
           onClick={() => fileInputRef.current?.click()}
         >
-          Choose a photo
+          {text.uploadButton}
         </button>
       </div>
 
@@ -1098,12 +1250,12 @@ export default function PlayfulEnvironmentDesigner({ user }) {
           </div>
 
           <div>
-            <label className="block mb-2 font-medium">Step 2: Confirm the location</label>
+            <label className="block mb-2 font-medium">{text.locationLabel}</label>
             <input
               className="border p-2 w-full"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              placeholder="Town / city / country"
+              placeholder={text.locationPlaceholder}
             />
             <div className="text-sm text-gray-500 mt-1">{locationStatus}</div>
             {(location || detectedCoordinates) && (
@@ -1123,9 +1275,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
 
           <div>
             <label className="block mb-2 font-medium">
-              Step 3: {scenarioType === "vulnerability"
-                ? "Describe the vulnerable areas in the image. What is happening? Who is affected?"
-                : "Describe space or place in image. What is it? What is in it?"}
+              {scenarioType === "vulnerability" ? text.describeVulnerability : text.describeStep}
             </label>
             {AUTO_DESCRIPTION_ENABLED && (
               <div className="mb-2 rounded border border-gray-200 bg-gray-50 p-3 text-sm text-black">
@@ -1137,19 +1287,19 @@ export default function PlayfulEnvironmentDesigner({ user }) {
                       className="rounded bg-blue-500 text-white px-3 py-1 mr-2"
                       onClick={() => {
                         setSpaceDescription(autoDescription);
-                        setAutoDescriptionStatus("Description inserted; feel free to edit.");
+                        setAutoDescriptionStatus(text.autoDescribeInserted);
                       }}
                     >
-                      Use this description
+                      {text.autoDescribeUse}
                     </button>
                     <button
                       className="rounded border px-3 py-1"
                       onClick={() => {
                         setAutoDescription("");
-                        setAutoDescriptionStatus("Description dismissed.");
+                        setAutoDescriptionStatus(text.autoDescribeDismiss);
                       }}
                     >
-                      Dismiss
+                      {text.autoDescribeDismissBtn}
                     </button>
                   </div>
                 )}
@@ -1158,13 +1308,14 @@ export default function PlayfulEnvironmentDesigner({ user }) {
             <textarea
               className="border p-2 w-full text-black bg-white"
               rows={2}
+              placeholder={preferredLanguage === "fr" ? "Décrivez le lieu ou la vulnérabilité" : "Describe the space or vulnerability"}
               value={spaceDescription}
               onChange={(e) => setSpaceDescription(e.target.value)}
             />
           </div>
 
           <div>
-            <label className="block mb-2 font-medium">Step 4: Sketch notes (color + meaning)</label>
+            <label className="block mb-2 font-medium">{text.sketchNotes}</label>
             <textarea
               className="border p-2 w-full"
               rows={2}
@@ -1175,7 +1326,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
           </div>
 
           <div>
-            <label className="block mb-2 font-medium">Step 5: What are you describing?</label>
+            <label className="block mb-2 font-medium">{text.scenarioQuestion}</label>
             <div className="flex gap-4">
               <label className="flex items-center gap-2">
                 <input
@@ -1201,7 +1352,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
           </div>
 
           <div>
-            <label className="block mb-2 font-medium">Include play opportunities?</label>
+            <label className="block mb-2 font-medium">{text.includePlay}</label>
             <div className="flex gap-4">
               <label className="flex items-center gap-2">
                 <input
@@ -1227,9 +1378,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
 
           <div>
             <label className="block mb-2 font-medium">
-              Step 6: {scenarioType === "adaptation"
-                ? "How would you like to transform this place?"
-                : "Describe the vulnerability. How does it emerge?"}
+              {scenarioType === "adaptation" ? text.transformationAdaptation : text.transformationVulnerability}
             </label>
             <textarea
               className="border p-2 w-full"

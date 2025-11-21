@@ -29,7 +29,8 @@ export default async function handler(req, res) {
       .json({ error: "OPENAI_API_KEY is not configured on the server." });
   }
 
-  const { imageData, prompt } = req.body || {};
+  const { imageData, prompt, language = "en" } = req.body || {};
+  const isFrench = language === "fr";
   if (!imageData) {
     return res.status(400).json({ error: "imageData is required." });
   }
@@ -55,15 +56,20 @@ export default async function handler(req, res) {
         messages: [
           {
             role: "system",
-            content:
-              "You are a concise urban design analyst. Describe only what you see; keep the description to two short sentences.",
+            content: isFrench
+              ? "Tu es un analyste urbain concis. Décris uniquement ce que tu vois en deux phrases courtes, en français."
+              : "You are a concise urban design analyst. Describe only what you see; keep the description to two short sentences in English.",
           },
           {
             role: "user",
             content: [
               {
                 type: "text",
-                text: prompt?.trim() || DEFAULT_PROMPT,
+                text:
+                  prompt?.trim() ||
+                  (isFrench
+                    ? "Décris cette photo en deux phrases courtes. Mentionne les reliefs, la végétation, la météo et les personnes si elles sont présentes."
+                    : DEFAULT_PROMPT),
               },
               {
                 type: "image_url",
