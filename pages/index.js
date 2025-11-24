@@ -552,7 +552,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
       detectedCoordinates.longitude <= 49.5);
   const diversitySnippet =
     madagascarMatch && diversityHintMadagascar
-      ? " Depict a mix of local families with varied skin tones and ages; avoid stereotypes."
+      ? " Depict a mix of local families with varied skin tones; avoid stereotypes."
       : "";
 
   return [
