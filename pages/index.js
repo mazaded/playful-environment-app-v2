@@ -321,6 +321,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
   const [hasSketch, setHasSketch] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
   const [preferredLanguage, setPreferredLanguage] = useState("en");
+  const [diversityHintMadagascar, setDiversityHintMadagascar] = useState(true);
 
   const condenseText = (text = "", wordLimit = 110) => {
     const words = text.trim().split(/\s+/);
@@ -525,34 +526,46 @@ export default function PlayfulEnvironmentDesigner({ user }) {
       ? `User description: ${condenseText(imagePrompt, 80)}.`
       : "";
 
-    const focusSnippet = scenarioType === "adaptation"
-      ? includePlay
-        ? "Instruction: show climate-smart play adaptations with natural materials."
-        : "Instruction: show low-impact climate adaptations; no play equipment."
-      : includePlay
+  const focusSnippet = scenarioType === "adaptation"
+    ? includePlay
+      ? "Instruction: show climate-smart play adaptations with natural materials."
+      : "Instruction: show low-impact climate adaptations; no play equipment."
+    : includePlay
         ? "Instruction: describe vulnerability impacts on play only; no solutions."
         : "Instruction: describe vulnerability impacts on daily use only; no solutions.";
 
     const languageRule = preferredLanguage === "en"
       ? detectLanguage(`${spaceDescription} ${transformation}`)
       : { label: "French" };
-    const languageSnippet =
-      preferredLanguage === "fr"
-        ? "Respond in French."
-        : languageRule
-          ? `Respond in ${languageRule.label}.`
-          : "";
+  const languageSnippet =
+    preferredLanguage === "fr"
+      ? "Respond in French."
+      : languageRule
+        ? `Respond in ${languageRule.label}.`
+        : "";
+  const madagascarMatch =
+    /madagascar|antananarivo/i.test(location) ||
+    (detectedCoordinates &&
+      detectedCoordinates.latitude <= -17 &&
+      detectedCoordinates.latitude >= -20.5 &&
+      detectedCoordinates.longitude >= 46 &&
+      detectedCoordinates.longitude <= 49.5);
+  const diversitySnippet =
+    madagascarMatch && diversityHintMadagascar
+      ? " Depict a mix of local families with varied skin tones and ages; avoid stereotypes."
+      : "";
 
-    return [
-      baseTag,
-      locationSnippet,
-      userSnippet,
+  return [
+    baseTag,
+    locationSnippet,
+    userSnippet,
       sketchSnippet,
       hintSnippet,
-      speciesSnippet,
-      focusSnippet,
-      languageSnippet,
-    ]
+    speciesSnippet,
+    focusSnippet,
+    languageSnippet,
+    diversitySnippet,
+  ]
       .filter(Boolean)
       .join(" ")
       .replace(/\s+/g, " ")
@@ -1099,6 +1112,20 @@ export default function PlayfulEnvironmentDesigner({ user }) {
             {text.frenchLabel}
           </label>
         </div>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          id="diversity-madagascar"
+          checked={diversityHintMadagascar}
+          onChange={(e) => setDiversityHintMadagascar(e.target.checked)}
+        />
+        <label htmlFor="diversity-madagascar" className="text-sm text-gray-700">
+          {preferredLanguage === "fr"
+            ? "Inclure une note de diversité pour Madagascar (peaux et âges variés)."
+            : "Include diversity note for Madagascar (varied skin tones and ages)."}
+        </label>
       </div>
 
       <div>
