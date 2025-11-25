@@ -526,13 +526,15 @@ export default function PlayfulEnvironmentDesigner({ user }) {
       ? `User description: ${condenseText(imagePrompt, 80)}.`
       : "";
 
-  const focusSnippet = scenarioType === "adaptation"
-    ? includePlay
-      ? "Instruction: show climate-smart play adaptations with natural materials."
-      : "Instruction: show low-impact climate adaptations; no play equipment."
-    : includePlay
+    const focusSnippet = scenarioType === "adaptation"
+      ? includePlay
+        ? "Instruction: show climate-smart play adaptations with natural materials."
+        : "Instruction: show low-impact climate adaptations; no play equipment."
+      : includePlay
         ? "Instruction: describe vulnerability impacts on play only; no solutions."
         : "Instruction: describe vulnerability impacts on daily use only; no solutions.";
+    const avoidanceSnippet =
+      "Avoid shade structures, boardwalks, paths, and play equipment like slides unless explicitly requested in Step 6 or refinements.";
 
     const languageRule = preferredLanguage === "en"
       ? detectLanguage(`${spaceDescription} ${transformation}`)
@@ -550,22 +552,28 @@ export default function PlayfulEnvironmentDesigner({ user }) {
       detectedCoordinates.latitude >= -20.5 &&
       detectedCoordinates.longitude >= 46 &&
       detectedCoordinates.longitude <= 49.5);
+  const peopleRegex = /(people|families|kids|children|crowd|person|boy|girl|woman|man)/i;
+  const peopleRequested =
+    peopleRegex.test(spaceDescription || "") ||
+    peopleRegex.test(transformation || "") ||
+    peopleRegex.test(drawingNotes || "");
   const diversitySnippet =
-    madagascarMatch && diversityHintMadagascar
+    madagascarMatch && diversityHintMadagascar && peopleRequested
       ? " Depict a mix of local families with varied skin tones; avoid stereotypes."
       : "";
 
-  return [
-    baseTag,
-    locationSnippet,
-    userSnippet,
+    return [
+      baseTag,
+      locationSnippet,
+      userSnippet,
       sketchSnippet,
       hintSnippet,
-    speciesSnippet,
-    focusSnippet,
-    languageSnippet,
-    diversitySnippet,
-  ]
+      speciesSnippet,
+      focusSnippet,
+      languageSnippet,
+      avoidanceSnippet,
+      diversitySnippet,
+    ]
       .filter(Boolean)
       .join(" ")
       .replace(/\s+/g, " ")
@@ -1127,6 +1135,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
             : "Include diversity note for Madagascar (varied skin tones and ages)."}
         </label>
       </div>
+
 
       <div>
         <label className="block mb-2 font-medium">{text.step1}</label>
