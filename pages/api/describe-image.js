@@ -1,5 +1,14 @@
 import { withApiAuth } from "@/lib/withAuth";
 
+// Downscaled photo previews can still exceed Next's 1 MB default,
+// which returns a 413 as an HTML error page (not JSON) and breaks
+// the client's response parsing. Raise the limit to match generation.
+export const config = {
+  api: {
+    bodyParser: { sizeLimit: "8mb" },
+  },
+};
+
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const OPENAI_CHAT_ENDPOINT =
   process.env.OPENAI_VISION_ENDPOINT ||

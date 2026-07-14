@@ -742,7 +742,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ imageData: preview, language: preferredLanguage }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.description) {
         setAutoDescription(data.description);
         setAutoDescriptionStatus(preferredLanguage === "fr"
