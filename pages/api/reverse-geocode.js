@@ -1,3 +1,5 @@
+import { withApiAuth } from "@/lib/withAuth";
+
 const NOMINATIM_BASE_URL =
   process.env.NOMINATIM_BASE_URL ||
   "https://nominatim.openstreetmap.org/reverse";
@@ -5,7 +7,7 @@ const NOMINATIM_USER_AGENT =
   process.env.NOMINATIM_USER_AGENT ||
   "playful-environment-app/1.0 (mailto:you@example.com)";
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "GET") {
     return res.status(405).json({ error: "Only GET requests are allowed." });
   }
@@ -53,3 +55,5 @@ export default async function handler(req, res) {
     });
   }
 }
+
+export default withApiAuth(handler);

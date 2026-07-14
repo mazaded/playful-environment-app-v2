@@ -1,3 +1,5 @@
+import { withApiAuth } from "@/lib/withAuth";
+
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const OPENAI_CHAT_ENDPOINT =
   process.env.OPENAI_VISION_ENDPOINT ||
@@ -18,7 +20,7 @@ const parseDataUrl = (dataUrl = "") => {
   };
 };
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Only POST requests are allowed." });
   }
@@ -117,3 +119,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: "Unable to describe the image." });
   }
 }
+
+export default withApiAuth(handler);

@@ -1,9 +1,11 @@
+import { withApiAuth } from "@/lib/withAuth";
+
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const OPENAI_CHAT_ENDPOINT = "https://api.openai.com/v1/chat/completions";
 const SYSTEM_PROMPT =
   "Produce a concise (max 35 words) response about playful environments. When asked to add or adapt, share an inclusive, nature-forward idea using locally sourced natural materials, native vegetation, and relevant cultural cues. When asked to describe a vulnerability, summarise how it appears, who it affects, and how it relates to play in the scene. Mirror any requested language.";
 
-export default async function handler(req, res) {
+async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Only POST requests are allowed" });
   }
@@ -64,3 +66,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: "Error generating prompt" });
   }
 }
+
+export default withApiAuth(handler);

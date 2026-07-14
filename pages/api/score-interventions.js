@@ -1,10 +1,12 @@
+import { withApiAuth } from "@/lib/withAuth";
+
 const AIRTABLE_API_KEY = process.env.AIRTABLE_API_KEY;
 const AIRTABLE_BASE_ID = process.env.AIRTABLE_BASE_ID;
 const AIRTABLE_TABLE_ID =
   process.env.AIRTABLE_TABLE_ID || process.env.AIRTABLE_TABLE_NAME;
 
 const KEYWORD_FIELDS = (
-  process.env.AIRTABLE_KEYWORD_FIELDS || "Keywords,keywords,Tags,Focus"
+  process.env.AIRTABLE_KEYWORD_FIELDS || "Keywords,keywords,Keyword,Tags,Focus"
 )
   .split(",")
   .map((field) => field.trim())
@@ -23,43 +25,40 @@ const NUMERIC_FIELDS = [
   ["effectiveness", "Effectiveness"],
 ];
 
+const MAX_PAGES = 5; // up to 500 records
+
+/**
+ * FIX (matching brittleness): light stemming so "bioswales" matches
+ * "bioswale", "planting" matches "plant", etc. Exact-token equality was
+ * a major reason scores came back with zero matches.
+ */
+const stemToken = (token = "") => {
+  let t = token;
+  if (t.length > 4 && t.endsWith("ies")) return t.slice(0, -3) + "y";
+  if (t.length > 4 && t.endsWith("ing")) t = t.slice(0, -3);
+  else if (t.length > 3 && t.endsWith("es")) t = t.slice(0, -2);
+  else if (t.length > 3 && t.endsWith("s")) t = t.slice(0, -1);
+  return t;
+};
+
 const normalizeTokens = (text = "") =>
   text
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
-    .map((token) => token.trim())
+    .map((token) => stemToken(token.trim()))
     .filter(Boolean);
 
-const extractKeywords = (fields = {}) => {
-  const keywords = new Set();
-  KEYWORD_FIELDS.forEach((key) => {
+const collectFieldTokens = (fields = {}, fieldNames = []) => {
+  const tokens = new Set();
+  fieldNames.forEach((key) => {
     const value = fields[key];
     if (!value) return;
-    if (Array.isArray(value)) {
-      value.forEach((entry) =>
-        normalizeTokens(entry).forEach((token) => keywords.add(token))
-      );
-      return;
-    }
-    normalizeTokens(value).forEach((token) => keywords.add(token));
+    const entries = Array.isArray(value) ? value : [value];
+    entries.forEach((entry) =>
+      normalizeTokens(String(entry)).forEach((token) => tokens.add(token))
+    );
   });
-  return Array.from(keywords);
-};
-
-const extractLocationTokens = (fields = {}) => {
-  const locations = new Set();
-  LOCATION_FIELDS.forEach((key) => {
-    const value = fields[key];
-    if (!value) return;
-    if (Array.isArray(value)) {
-      value.forEach((entry) =>
-        normalizeTokens(entry).forEach((token) => locations.add(token))
-      );
-      return;
-    }
-    normalizeTokens(value).forEach((token) => locations.add(token));
-  });
-  return Array.from(locations);
+  return Array.from(tokens);
 };
 
 const extractScore = (fields = {}, candidates = []) => {
@@ -73,7 +72,52 @@ const extractScore = (fields = {}, candidates = []) => {
   return null;
 };
 
-export default async function handler(req, res) {
+/**
+ * FIX (pagination): the old version fetched a single page of 100 records,
+ * silently ignoring the rest of the library.
+ */
+const fetchAllRecords = async () => {
+  const records = [];
+  let offset;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const url = new URL(
+      `https://api.airtable.com/v0/${AIRTABLE_BASE_ID}/${encodeURIComponent(
+        AIRTABLE_TABLE_ID
+      )}`
+    );
+    url.searchParams.set("pageSize", "100");
+    if (offset) url.searchParams.set("offset", offset);
+
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${AIRTABLE_API_KEY}` },
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      const err = new Error("Airtable lookup failed");
+      err.status = response.status;
+      err.payload = payload;
+      throw err;
+    }
+    const data = await response.json();
+    records.push(...(data?.records || []));
+    offset = data?.offset;
+    if (!offset) break;
+  }
+  return records;
+};
+
+const buildMatch = (record) => {
+  const { fields = {} } = record;
+  return {
+    id: record.id,
+    name: fields.Name || fields.Title || "Untitled intervention",
+    cost: extractScore(fields, NUMERIC_FIELDS[0]),
+    ease: extractScore(fields, NUMERIC_FIELDS[1]),
+    effectiveness: extractScore(fields, NUMERIC_FIELDS[2]),
+  };
+};
+
+async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Only POST requests are allowed." });
   }
@@ -85,74 +129,83 @@ export default async function handler(req, res) {
     });
   }
 
-  const { prompt = "", location = "" } = req.body || {};
-  if (!prompt && !location) {
+  /**
+   * FIX (structured input): accepts an optional `keywords` array — supplied
+   * by the post-generation bill of interventions — in addition to free-text
+   * `prompt`. Structured keywords match far more reliably than prose.
+   */
+  const { prompt = "", location = "", keywords = [] } = req.body || {};
+  if (!prompt && !location && !keywords.length) {
     return res
       .status(400)
-      .json({ error: "Prompt or location context is required." });
+      .json({ error: "Prompt, keywords, or location context is required." });
   }
 
-  const airtableUrl = new URL(
-    `https://api.airtable.com/v0/${AIRTABLE_BASE_ID}/${encodeURIComponent(
-      AIRTABLE_TABLE_ID
-    )}`
+  const searchTokens = new Set(normalizeTokens(prompt));
+  (Array.isArray(keywords) ? keywords : []).forEach((kw) =>
+    normalizeTokens(String(kw)).forEach((token) => searchTokens.add(token))
   );
-  airtableUrl.searchParams.set("pageSize", "100");
+  const locationTokens = new Set(normalizeTokens(location));
+
+  let records;
+  try {
+    records = await fetchAllRecords();
+  } catch (error) {
+    console.error("Airtable lookup failed:", error.payload || error);
+    return res
+      .status(error.status || 500)
+      .json({ error: "Unable to fetch interventions from Airtable." });
+  }
 
   try {
-    const response = await fetch(airtableUrl, {
-      headers: {
-        Authorization: `Bearer ${AIRTABLE_API_KEY}`,
-      },
-    });
-
-    if (!response.ok) {
-      const payload = await response.json().catch(() => ({}));
-      console.error("Airtable lookup failed:", payload);
-      return res
-        .status(response.status)
-        .json({ error: "Unable to fetch interventions from Airtable." });
-    }
-
-    const data = await response.json();
-    const promptTokens = new Set(normalizeTokens(prompt));
-    const locationTokens = new Set(normalizeTokens(location));
-
-    const matches = [];
-    data?.records?.forEach((record) => {
+    const keywordMatches = [];
+    records.forEach((record) => {
       const { fields = {} } = record;
-      const keywords = extractKeywords(fields);
-      if (!keywords.length) return;
-      const hasKeywordMatch = keywords.some((token) =>
-        promptTokens.has(token)
+      const recordKeywords = collectFieldTokens(fields, KEYWORD_FIELDS);
+      if (!recordKeywords.length) return;
+      const matchedKeywords = recordKeywords.filter((token) =>
+        searchTokens.has(token)
       );
-      if (!hasKeywordMatch) return;
+      if (!matchedKeywords.length) return;
 
-      const recordLocations = extractLocationTokens(fields);
+      const recordLocations = collectFieldTokens(fields, LOCATION_FIELDS);
       const locationMatch =
         !locationTokens.size ||
         !recordLocations.length ||
         recordLocations.some((token) => locationTokens.has(token));
 
-      if (!locationMatch) return;
-
-      const cost = extractScore(fields, NUMERIC_FIELDS[0]);
-      const ease = extractScore(fields, NUMERIC_FIELDS[1]);
-      const effectiveness = extractScore(fields, NUMERIC_FIELDS[2]);
-      matches.push({
-        id: record.id,
-        name: fields.Name || fields.Title || "Untitled intervention",
-        cost,
-        ease,
-        effectiveness,
+      keywordMatches.push({
+        record,
+        matchedKeywords,
+        locationMatch,
       });
     });
+
+    /**
+     * FIX (over-strict location filter): previously a record tagged
+     * "Kisumu" was silently discarded when the user typed "Manyatta B".
+     * Now: prefer location-matched records, but if the location filter
+     * would eliminate ALL keyword matches, fall back to keyword-only
+     * matches and say so via `locationRelaxed`.
+     */
+    let selected = keywordMatches.filter((m) => m.locationMatch);
+    let locationRelaxed = false;
+    if (!selected.length && keywordMatches.length) {
+      selected = keywordMatches;
+      locationRelaxed = true;
+    }
+
+    const matches = selected.map(({ record, matchedKeywords }) => ({
+      ...buildMatch(record),
+      matchedKeywords,
+    }));
 
     if (!matches.length) {
       return res.status(200).json({
         matches: 0,
         averages: null,
         items: [],
+        locationRelaxed: false,
       });
     }
 
@@ -190,6 +243,7 @@ export default async function handler(req, res) {
         effectiveness: averageOf(sum.effectiveness),
       },
       items: matches,
+      locationRelaxed,
     });
   } catch (error) {
     console.error("Score calculation failed:", error);
@@ -198,3 +252,5 @@ export default async function handler(req, res) {
     });
   }
 }
+
+export default withApiAuth(handler);

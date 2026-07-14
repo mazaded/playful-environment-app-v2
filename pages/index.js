@@ -10,8 +10,6 @@ const GEMINI_IMAGE_ENABLED =
 const GEMINI_INPAINTING_ENABLED =
   (process.env.NEXT_PUBLIC_ENABLE_GEMINI_INPAINTING || "").toLowerCase() === "true";
 
-console.log("GEMINI flag", process.env.NEXT_PUBLIC_ENABLE_GEMINI_IMAGE);
-
 const MAX_PREVIEW_DIMENSION = 1024;
 const PREVIEW_QUALITY = 0.7;
 const DEFAULT_BRUSH_COLOR = "#00c8ff";
@@ -284,6 +282,27 @@ const createPreview = (dataUrl) =>
     img.src = dataUrl;
   });
 
+// Masks must stay binary black/white, so downscale as PNG (no JPEG
+// artifacts) with smoothing off. Full-resolution masks were exceeding
+// the API body-size limit on large phone photos.
+const createMaskPreview = (dataUrl) =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const { width, height } = img;
+      const scale = Math.min(1, MAX_PREVIEW_DIMENSION / Math.max(width, height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+
 export default function PlayfulEnvironmentDesigner({ user }) {
   const router = useRouter();
   const canvasRef = useRef(null);
@@ -308,6 +327,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
   const [response, setResponse] = useState("");
   const [scoreSummary, setScoreSummary] = useState(null);
   const [scoreStatus, setScoreStatus] = useState("");
+  const [interventionBill, setInterventionBill] = useState(null);
   const [imageGenerationStatus, setImageGenerationStatus] = useState("");
   const [generatedImage, setGeneratedImage] = useState(null);
   const [conceptSourceImage, setConceptSourceImage] = useState(null);
@@ -328,6 +348,11 @@ export default function PlayfulEnvironmentDesigner({ user }) {
     if (!text.trim() || words.length <= wordLimit) return text.trim();
     return words.slice(0, wordLimit).join(" ");
   };
+
+  // FIX: averages from the scorer can legitimately be null (e.g. an
+  // Airtable column left blank). Calling .toFixed() on null crashed the
+  // whole page — this was one root cause of "the score wouldn't work".
+  const fmtScore = (value) => (Number.isFinite(value) ? value.toFixed(1) : "–");
 
   const getCanvasContext = () => {
     if (!canvasRef.current) return null;
@@ -588,6 +613,49 @@ export default function PlayfulEnvironmentDesigner({ user }) {
     canvas.height = base.clientHeight;
   }, [imageSrc]);
 
+  // FIX: scoring logic extracted into a reusable function so it can run
+  // both when the text prompt is drafted (early feedback) AND after the
+  // final image is generated (the moment the score was always meant for).
+  // Previously it only ran on prompt changes and never re-ran post-image.
+  const runInterventionScore = async ({
+    promptText = "",
+    keywords = [],
+    signal,
+  } = {}) => {
+    if (!promptText.trim() && !keywords.length) return;
+    try {
+      setScoreStatus("Scoring interventions...");
+      const res = await fetch("/api/score-interventions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ location, prompt: promptText, keywords }),
+        signal,
+      });
+
+      if (!res.ok) {
+        setScoreStatus("Unable to score interventions.");
+        setScoreSummary(null);
+        return;
+      }
+
+      const data = await res.json();
+      if (!data.matches || !data.averages) {
+        setScoreStatus("No matching interventions found.");
+        setScoreSummary(null);
+        return;
+      }
+
+      setScoreStatus("");
+      setScoreSummary(data);
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        console.error("Score lookup failed:", error);
+        setScoreStatus("Unable to score interventions.");
+        setScoreSummary(null);
+      }
+    }
+  };
+
   useEffect(() => {
     if (!imagePrompt.trim() || !GEMINI_IMAGE_ENABLED) {
       setScoreSummary(null);
@@ -596,41 +664,10 @@ export default function PlayfulEnvironmentDesigner({ user }) {
     }
 
     const controller = new AbortController();
-    const run = async () => {
-      try {
-        setScoreStatus("Scoring interventions...");
-        const res = await fetch("/api/score-interventions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ location, prompt: imagePrompt }),
-          signal: controller.signal,
-        });
-
-        if (!res.ok) {
-          setScoreStatus("Unable to score interventions.");
-          setScoreSummary(null);
-          return;
-        }
-
-        const data = await res.json();
-        if (!data.matches || !data.averages) {
-          setScoreStatus("No matching interventions found.");
-          setScoreSummary(null);
-          return;
-        }
-
-        setScoreStatus("");
-        setScoreSummary(data);
-      } catch (error) {
-        if (error.name !== "AbortError") {
-          console.error("Score lookup failed:", error);
-          setScoreStatus("Unable to score interventions.");
-          setScoreSummary(null);
-        }
-      }
-    };
-
-    run();
+    runInterventionScore({
+      promptText: imagePrompt,
+      signal: controller.signal,
+    });
     return () => controller.abort();
   }, [imagePrompt, location]);
 
@@ -649,6 +686,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
     setAutoDescriptionStatus("");
     setRefinementLog([]);
     setSketchComposite(null);
+    setInterventionBill(null);
 
     const reader = new FileReader();
     reader.onload = () => {
@@ -819,11 +857,12 @@ export default function PlayfulEnvironmentDesigner({ user }) {
       let payload;
       if (useInpainting) {
         const basePreview = await createPreview(baseDataUrl);
+        const maskPreview = await createMaskPreview(maskData);
         payload = {
           prompt: promptText,
           mode: "inpainting",
           baseImageData: basePreview,
-          maskData,
+          maskData: maskPreview,
         };
       } else {
         const preview = await createPreview(compositeDataUrl);
@@ -846,6 +885,21 @@ export default function PlayfulEnvironmentDesigner({ user }) {
         setGeneratedImage({ src, mimeType: data.mimeType || "image/png" });
         if (!useInpainting) setConceptSourceImage(src);
         setImageGenerationStatus(text.conceptReady);
+
+        // FIX: the feasibility score now runs AFTER the final image is
+        // generated, using the structured bill of interventions returned
+        // by the server (what was actually rendered), which matches the
+        // Airtable library far more reliably than free prose.
+        setInterventionBill(data.billOfInterventions || null);
+        const billKeywords =
+          data.billOfInterventions?.interventions
+            ?.filter((item) => item.rendered !== false)
+            .flatMap((item) => [
+              ...(item.keywords || []),
+              ...(item.name ? [item.name] : []),
+            ])
+            .filter(Boolean) || [];
+        runInterventionScore({ promptText, keywords: billKeywords });
       } else {
         setImageGenerationStatus(data.error || text.conceptFail);
       }
@@ -994,12 +1048,23 @@ export default function PlayfulEnvironmentDesigner({ user }) {
         : "None";
       const scoreText =
         scoreSummary && scoreSummary.averages
-          ? `Matches: ${scoreSummary.matches}; Cost ${scoreSummary.averages.cost.toFixed(
-            1
-          )}/5; Ease ${scoreSummary.averages.ease.toFixed(1)}/5; Effectiveness ${scoreSummary.averages.effectiveness.toFixed(
-            1
-          )}/5`
+          ? `Matches: ${scoreSummary.matches}; Cost ${fmtScore(
+              scoreSummary.averages.cost
+            )}/5; Ease ${fmtScore(scoreSummary.averages.ease)}/5; Effectiveness ${fmtScore(
+              scoreSummary.averages.effectiveness
+            )}/5`
           : "Not available";
+      const billText = interventionBill?.interventions?.length
+        ? interventionBill.interventions
+            .map(
+              (item) =>
+                `${item.name}${item.rendered === false ? " (not visible)" : ""}`
+            )
+            .join("; ") +
+          (interventionBill.unrequestedFeatures?.length
+            ? ` | Unrequested: ${interventionBill.unrequestedFeatures.join("; ")}`
+            : "")
+        : "Not available";
 
       const dataFields = [
         { field: "Space description", value: spaceDescription || "Not provided" },
@@ -1010,6 +1075,7 @@ export default function PlayfulEnvironmentDesigner({ user }) {
         { field: "Generated prompt", value: imagePrompt || "Not generated" },
         { field: "Auto description", value: autoDescription || "Not requested" },
         { field: "Score summary", value: scoreText },
+        { field: "Bill of interventions", value: billText },
         { field: "Image status", value: imageGenerationStatus || "Not started" },
         { field: "Generated image (data URL)", value: generatedImage?.src || "Not available" },
       ];
@@ -1457,7 +1523,10 @@ export default function PlayfulEnvironmentDesigner({ user }) {
               {scoreStatus && <p className="text-sm text-gray-600">{scoreStatus}</p>}
               {!scoreStatus && scoreSummary && (
                 <p className="text-sm text-gray-700">
-                  Matched interventions: {scoreSummary.matches} · Average cost {scoreSummary.averages.cost.toFixed(1)} /5 · Ease {scoreSummary.averages.ease.toFixed(1)} /5 · Effectiveness {scoreSummary.averages.effectiveness.toFixed(1)} /5
+                  Matched interventions: {scoreSummary.matches} · Average cost {fmtScore(scoreSummary.averages?.cost)} /5 · Ease {fmtScore(scoreSummary.averages?.ease)} /5 · Effectiveness {fmtScore(scoreSummary.averages?.effectiveness)} /5
+                  {scoreSummary.locationRelaxed
+                    ? " (matched beyond your location filter)"
+                    : ""}
                 </p>
               )}
 
@@ -1487,6 +1556,55 @@ export default function PlayfulEnvironmentDesigner({ user }) {
               {generatedImage && (
                 <div className="mt-4">
                   <img src={generatedImage.src} alt="AI concept" className="rounded border" />
+
+                  {interventionBill?.interventions?.length ? (
+                    <div className="mt-3 rounded border bg-gray-50 p-3">
+                      <p className="text-sm font-semibold text-gray-800 mb-1">
+                        {preferredLanguage === "fr"
+                          ? "Ce que l'image contient"
+                          : "What the image contains"}
+                      </p>
+                      <ul className="text-sm text-gray-700 list-disc pl-5">
+                        {interventionBill.interventions.map((item, idx) => (
+                          <li key={idx}>
+                            {item.name}
+                            {item.rendered === false
+                              ? preferredLanguage === "fr"
+                                ? " (non visible dans l'image)"
+                                : " (not visible in the image)"
+                              : ""}
+                          </li>
+                        ))}
+                      </ul>
+                      {interventionBill.unrequestedFeatures?.length ? (
+                        <p className="text-xs text-amber-700 mt-2">
+                          {preferredLanguage === "fr"
+                            ? "Ajouté sans demande : "
+                            : "Added without being asked: "}
+                          {interventionBill.unrequestedFeatures.join("; ")}
+                        </p>
+                      ) : null}
+                      {interventionBill.vegetationNotes ? (
+                        <p className="text-xs text-gray-600 mt-1">
+                          {interventionBill.vegetationNotes}
+                        </p>
+                      ) : null}
+                      {scoreSummary?.averages && (
+                        <p className="text-sm text-gray-700 mt-2">
+                          {preferredLanguage === "fr"
+                            ? "Faisabilité (bibliothèque d'interventions) : "
+                            : "Feasibility (from intervention library): "}
+                          {preferredLanguage === "fr" ? "coût" : "cost"} {fmtScore(scoreSummary.averages.cost)}/5 · {preferredLanguage === "fr" ? "facilité" : "ease"} {fmtScore(scoreSummary.averages.ease)}/5 · {preferredLanguage === "fr" ? "efficacité" : "effectiveness"} {fmtScore(scoreSummary.averages.effectiveness)}/5
+                        </p>
+                      )}
+                      <p className="text-xs text-gray-500 mt-1">
+                        {preferredLanguage === "fr"
+                          ? "Un point de départ pour la discussion, pas un verdict."
+                          : "A conversation starter, not a verdict — discuss with your team."}
+                      </p>
+                    </div>
+                  ) : null}
+
                   <a
                     href={generatedImage.src}
                     download="concept-image.png"
