@@ -106,6 +106,13 @@ const fetchAllRecords = async () => {
   return records;
 };
 
+const gradeOf = (fields = {}) => {
+  const value = fields.Confidence || fields.confidence;
+  return typeof value === "string" && value.trim()
+    ? value.trim().toUpperCase().slice(0, 1)
+    : null;
+};
+
 const buildMatch = (record) => {
   const { fields = {} } = record;
   return {
@@ -114,6 +121,7 @@ const buildMatch = (record) => {
     cost: extractScore(fields, NUMERIC_FIELDS[0]),
     ease: extractScore(fields, NUMERIC_FIELDS[1]),
     effectiveness: extractScore(fields, NUMERIC_FIELDS[2]),
+    confidence: gradeOf(fields),
   };
 };
 
@@ -235,6 +243,13 @@ async function handler(req, res) {
     const averageOf = ({ total, count }) =>
       count ? Number((total / count).toFixed(2)) : null;
 
+    const grades = [...new Set(matches.map((m) => m.confidence).filter(Boolean))].sort();
+    const confidence = grades.length
+      ? grades.length === 1
+        ? grades[0]
+        : `${grades[0]}\u2013${grades[grades.length - 1]}`
+      : null;
+
     return res.status(200).json({
       matches: matches.length,
       averages: {
@@ -244,6 +259,7 @@ async function handler(req, res) {
       },
       items: matches,
       locationRelaxed,
+      confidence,
     });
   } catch (error) {
     console.error("Score calculation failed:", error);

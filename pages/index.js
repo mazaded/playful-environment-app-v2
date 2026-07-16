@@ -303,6 +303,86 @@ const createMaskPreview = (dataUrl) =>
     img.src = dataUrl;
   });
 
+const SCORE_ICONS = {
+  affordability: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5" /><path d="M8 6v4M6.5 8h3" /><circle cx="15" cy="15" r="5" /><path d="M15 13v4M13.5 15h3" /></svg>
+  ),
+  ease: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 0 5.4-5.4l-2.7 2.7-2-2 2.7-2.7z" /></svg>
+  ),
+  effectiveness: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-3 8.4-7 10-4-1.6-7-5.6-7-10V6l7-3z" /><path d="M9 12l2 2 4-4" /></svg>
+  ),
+};
+
+// Bands on the 1–5 scale: <2.5 Challenging, <3.5 Moderate, else Favourable.
+// All three dimensions read "higher is better": Cost is displayed as
+// Affordability (6 − cost) so the vocabulary works across the board.
+const bandFor = (value, lang) => {
+  if (!Number.isFinite(value)) return { word: "\u2013", cls: "text-gray-400" };
+  if (value >= 3.5)
+    return { word: lang === "fr" ? "Favorable" : "Favourable", cls: "text-emerald-700" };
+  if (value >= 2.5)
+    return { word: lang === "fr" ? "Mod\u00e9r\u00e9" : "Moderate", cls: "text-amber-600" };
+  return { word: lang === "fr" ? "Exigeant" : "Challenging", cls: "text-rose-600" };
+};
+
+const fmtChip = (v) => (Number.isFinite(v) ? String(Math.round(v * 10) / 10) : "\u2013");
+
+function FeasibilityChips({ summary, lang = "en", contextLabel }) {
+  if (!summary?.averages) return null;
+  const { averages, matches, locationRelaxed, confidence } = summary;
+  const affordability = Number.isFinite(averages.cost) ? 6 - averages.cost : null;
+  const chips = [
+    { key: "affordability", value: affordability, label: lang === "fr" ? "Abordabilit\u00e9" : "Affordability" },
+    { key: "ease", value: averages.ease, label: lang === "fr" ? "Facilit\u00e9" : "Ease of building" },
+    { key: "effectiveness", value: averages.effectiveness, label: lang === "fr" ? "Efficacit\u00e9" : "Effectiveness" },
+  ];
+  return (
+    <div className="mt-2">
+      <p className="text-sm font-semibold text-gray-800">
+        {lang === "fr" ? "Faisabilit\u00e9" : "Feasibility"}
+        {confidence ? (
+          <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+            {lang === "fr" ? "Niveau" : "Grade"} {confidence}
+          </span>
+        ) : null}
+        {contextLabel ? (
+          <span className="ml-2 text-xs font-normal text-gray-500">{contextLabel}</span>
+        ) : null}
+      </p>
+      <div className="mt-2 flex gap-2">
+        {chips.map(({ key, value, label }) => {
+          const band = bandFor(value, lang);
+          return (
+            <div key={key} className="flex-1 rounded-lg bg-gray-50 px-2 py-3 text-center">
+              <div className={`mx-auto flex justify-center ${band.cls}`}>{SCORE_ICONS[key]}</div>
+              <p className={`mt-1 text-base font-semibold leading-tight ${band.cls}`}>{band.word}</p>
+              <p className="mt-0.5 text-xs text-gray-500">
+                {label} {fmtChip(value)}/5
+              </p>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-xs text-gray-500">
+        {lang === "fr"
+          ? `${matches} intervention(s) correspondante(s)`
+          : `Matched ${matches} intervention${matches === 1 ? "" : "s"}`}
+        {locationRelaxed
+          ? lang === "fr"
+            ? " (au-del\u00e0 du filtre de lieu)"
+            : " (matched beyond your location filter)"
+          : ""}
+        {" \u00b7 "}
+        {lang === "fr"
+          ? "un point de d\u00e9part pour la discussion, pas un verdict"
+          : "a conversation starter, not a verdict"}
+      </p>
+    </div>
+  );
+}
+
 export default function PlayfulEnvironmentDesigner({ user }) {
   const router = useRouter();
   const canvasRef = useRef(null);
@@ -742,6 +822,8 @@ export default function PlayfulEnvironmentDesigner({ user }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ imageData: preview, language: preferredLanguage }),
       });
+      // Parse defensively: an error response may be HTML, not JSON,
+      // which would otherwise throw a SyntaxError and hide the real cause.
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.description) {
         setAutoDescription(data.description);
@@ -1048,11 +1130,13 @@ export default function PlayfulEnvironmentDesigner({ user }) {
         : "None";
       const scoreText =
         scoreSummary && scoreSummary.averages
-          ? `Matches: ${scoreSummary.matches}; Cost ${fmtScore(
-              scoreSummary.averages.cost
+          ? `Matches: ${scoreSummary.matches}; Affordability ${fmtScore(
+              Number.isFinite(scoreSummary.averages.cost)
+                ? 6 - scoreSummary.averages.cost
+                : null
             )}/5; Ease ${fmtScore(scoreSummary.averages.ease)}/5; Effectiveness ${fmtScore(
               scoreSummary.averages.effectiveness
-            )}/5`
+            )}/5; Confidence ${scoreSummary.confidence || "n/a"}; Note: a conversation starter, not a verdict`
           : "Not available";
       const billText = interventionBill?.interventions?.length
         ? interventionBill.interventions
@@ -1522,12 +1606,19 @@ export default function PlayfulEnvironmentDesigner({ user }) {
             <div className="border rounded p-4 bg-white shadow-sm">
               {scoreStatus && <p className="text-sm text-gray-600">{scoreStatus}</p>}
               {!scoreStatus && scoreSummary && (
-                <p className="text-sm text-gray-700">
-                  Matched interventions: {scoreSummary.matches} · Average cost {fmtScore(scoreSummary.averages?.cost)} /5 · Ease {fmtScore(scoreSummary.averages?.ease)} /5 · Effectiveness {fmtScore(scoreSummary.averages?.effectiveness)} /5
-                  {scoreSummary.locationRelaxed
-                    ? " (matched beyond your location filter)"
-                    : ""}
-                </p>
+                <FeasibilityChips
+                  summary={scoreSummary}
+                  lang={preferredLanguage}
+                  contextLabel={
+                    generatedImage
+                      ? preferredLanguage === "fr"
+                        ? "Bas\u00e9 sur l'image g\u00e9n\u00e9r\u00e9e"
+                        : "From the generated image"
+                      : preferredLanguage === "fr"
+                        ? "Provisoire \u2014 bas\u00e9 sur votre texte"
+                        : "Provisional \u2014 from your prompt"
+                  }
+                />
               )}
 
               <button
@@ -1590,18 +1681,16 @@ export default function PlayfulEnvironmentDesigner({ user }) {
                         </p>
                       ) : null}
                       {scoreSummary?.averages && (
-                        <p className="text-sm text-gray-700 mt-2">
-                          {preferredLanguage === "fr"
-                            ? "Faisabilité (bibliothèque d'interventions) : "
-                            : "Feasibility (from intervention library): "}
-                          {preferredLanguage === "fr" ? "coût" : "cost"} {fmtScore(scoreSummary.averages.cost)}/5 · {preferredLanguage === "fr" ? "facilité" : "ease"} {fmtScore(scoreSummary.averages.ease)}/5 · {preferredLanguage === "fr" ? "efficacité" : "effectiveness"} {fmtScore(scoreSummary.averages.effectiveness)}/5
-                        </p>
+                        <FeasibilityChips
+                          summary={scoreSummary}
+                          lang={preferredLanguage}
+                          contextLabel={
+                            preferredLanguage === "fr"
+                              ? "Bas\u00e9 sur l'image g\u00e9n\u00e9r\u00e9e"
+                              : "From the generated image"
+                          }
+                        />
                       )}
-                      <p className="text-xs text-gray-500 mt-1">
-                        {preferredLanguage === "fr"
-                          ? "Un point de départ pour la discussion, pas un verdict."
-                          : "A conversation starter, not a verdict — discuss with your team."}
-                      </p>
                     </div>
                   ) : null}
 
